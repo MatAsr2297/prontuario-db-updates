@@ -2,12 +2,13 @@ name: Monthly Prontuario DB Delta Update
 
 on:
   schedule:
-    # 1° giorno di ogni mese alle 04:00 UTC
+    # Primo giorno di ogni mese alle 04:00 UTC
     - cron: '0 4 1 * *'
   workflow_dispatch:
     inputs:
       custom_version:
         description: 'Versione personalizzata (YYYY.MM.DD, lascia vuoto per data UTC odierna)'
+        type: string
         required: false
         default: ''
       force_full_rcp:
@@ -56,42 +57,49 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          INPUT_CUSTOM_VERSION: ${{ inputs.custom_version }}
+          INPUT_FORCE_FULL_RCP: ${{ inputs.force_full_rcp }}
         run: |
-          ARGS="--repo ${{ github.repository }} --force-download --workers 6"
-          if [ -n "${{ inputs.custom_version }}" ]; then
-            ARGS="$ARGS --version ${{ inputs.custom_version }}"
+          ARGS=(--repo "$GITHUB_REPOSITORY" --force-download --workers 6)
+          if [ -n "$INPUT_CUSTOM_VERSION" ]; then
+            ARGS+=(--version "$INPUT_CUSTOM_VERSION")
           fi
-          if [ "${{ inputs.force_full_rcp }}" = "true" ]; then
-            ARGS="$ARGS --force-full-rcp"
+          if [ "$INPUT_FORCE_FULL_RCP" = "true" ]; then
+            ARGS+=(--force-full-rcp)
           fi
-          python -u scripts/generate_delta.py $ARGS
+          python -u scripts/generate_delta.py "${ARGS[@]}"
 
       - name: Publish GitHub Release (only if real changes detected)
         if: steps.delta.outputs.has_changes == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.delta.outputs.tag }}
+          SUMMARY: ${{ steps.delta.outputs.summary }}
+          DELTA_FILE: ${{ steps.delta.outputs.delta_file }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          TAG="${{ steps.delta.outputs.tag }}"
-          SUMMARY="${{ steps.delta.outputs.summary }}"
-          DELTA_FILE="${{ steps.delta.outputs.delta_file }}"
-
-          FILES="dist/manifest.json dist/prontuario_completo.db.gz"
+          FILES=(dist/manifest.json dist/prontuario_completo.db.gz)
           if [ -n "$DELTA_FILE" ] && [ -f "dist/$DELTA_FILE" ]; then
-            FILES="$FILES dist/$DELTA_FILE"
+            FILES+=("dist/$DELTA_FILE")
           fi
 
-          gh release create "$TAG" $FILES \
-            --repo "${{ github.repository }}" \
-            --title "Prontuario Offline $TAG" \
-            --notes "### Aggiornamento automatico mensile ($TAG)
+          cat <<EOF > release_notes.md
+          ### Aggiornamento automatico mensile ($TAG)
 
           **Modifiche rilevate:** $SUMMARY
 
           - Patch incrementale: \`${DELTA_FILE:-nessuna (baseline)}\`
           - Snapshot completo fallback: \`prontuario_completo.db.gz\`
-          - Manifest verificato SHA-256: \`manifest.json\`" \
+          - Manifest verificato SHA-256: \`manifest.json\`
+          EOF
+
+          gh release create "$TAG" "${FILES[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Prontuario Offline $TAG" \
+            --notes-file release_notes.md \
             --latest
 
       - name: Skip release when unchanged
         if: steps.delta.outputs.has_changes != 'true'
-        run: echo "Nessuna differenza reale tra la baseline precedente e i dati ufficiali correnti: nessuna release pubblicata."
+        run: |
+          echo "Nessuna differenza reale tra la baseline precedente e i dati ufficiali correnti: nessuna release pubblicata."
