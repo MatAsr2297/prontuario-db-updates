@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+work/
+dist/
+raw_cache/
+rcp_cache/
+*.db
+*.db.gz
+*.sql.gz
