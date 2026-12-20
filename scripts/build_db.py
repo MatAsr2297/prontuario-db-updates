@@ -1138,60 +1138,23 @@ def load_ddinter_interactions(
 
                 o_atc_a, o_atc_b, o_it_a, o_it_b, o_dd_a, o_dd_b, o_en_a, o_en_b = ordered
 
-                rich = seed_rich_map.get(pair_key)
-                if rich is None and len(o_atc_a) == 7 and len(o_atc_b) == 7:
-                    rich = seed_rich_map.get((min(o_atc_a, o_atc_b), max(o_atc_a, o_atc_b)))
-
-                if rich is not None:
-                    mech_txt = rich["mechanism"]
-                    effect_txt = rich["clinicalEffect"]
-                    mgmt_txt = rich["management"]
-                elif level_raw == "MAJOR":
-                    mech_txt = f"Fonte: DDInter 2.0 ({o_dd_a} / {o_dd_b} — {o_en_a} + {o_en_b})."
-                    effect_txt = (
-                        f"Interazione classificata come MAGGIORE in DDInter 2.0 ({o_en_a} + {o_en_b}): "
-                        "rischio clinicamente significativo di eventi avversi severi o perdita di efficacia."
-                    )
-                    mgmt_txt = (
-                        "Evitare l'associazione o valutare un'alternativa terapeutica. Se indispensabile, "
-                        "consultare l'RCP ufficiale AIFA e predisporre stretto monitoraggio clinico/laboratoristico."
-                    )
-                elif level_raw == "MODERATE":
-                    mech_txt = f"Fonte: DDInter 2.0 ({o_dd_a} / {o_dd_b} — {o_en_a} + {o_en_b})."
-                    effect_txt = (
-                        f"Interazione classificata come MODERATA in DDInter 2.0 ({o_en_a} + {o_en_b}): "
-                        "possibile alterazione farmacocinetica o farmacodinamica clinicamente rilevante."
-                    )
-                    mgmt_txt = (
-                        "Monitorare attentamente efficacia e tollerabilità clinica; valutare eventuale adeguamento "
-                        "posologico consultando l'RCP ufficiale AIFA."
-                    )
-                else:
-                    mech_txt = f"Fonte: DDInter 2.0 ({o_dd_a} / {o_dd_b} — {o_en_a} + {o_en_b})."
-                    effect_txt = (
-                        f"Interazione classificata come MINORE in DDInter 2.0 ({o_en_a} + {o_en_b}): "
-                        "effetto clinico generalmente limitato o incostante."
-                    )
-                    mgmt_txt = (
-                        "Generalmente gestibile senza sospensione immediata; mantenere vigilanza clinica nei pazienti "
-                        "fragili o in politerapia e fare riferimento all'RCP ufficiale AIFA."
-                    )
-
                 dedup_pairs[pair_key] = {
                     "atcA": o_atc_a,
                     "atcB": o_atc_b,
                     "ingredientA": o_it_a,
                     "ingredientB": o_it_b,
                     "severity": level_raw,
-                    "mechanism": mech_txt,
-                    "clinicalEffect": effect_txt,
-                    "management": mgmt_txt,
+                    "mechanism": "",
+                    "clinicalEffect": "",
+                    "management": "",
                 }
 
     interactions_out = sorted(
         dedup_pairs.values(),
         key=lambda x: (severity_rank[x["severity"]], x["ingredientA"].lower(), x["ingredientB"].lower()),
     )
+    import interaction_clinical_engine as ice
+    ice.enrich_interaction_records(interactions_out, conn=None)
     sev_counts = Counter(x["severity"] for x in interactions_out)
     print(
         f"  -> Righe grezze DDInter 2.0 (14 ATC): {total_raw_rows:,} | "

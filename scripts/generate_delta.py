@@ -43,6 +43,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import build_db as bdb
 import fetch_rcp as frcp
 import import_icd9 as i9
+import interaction_clinical_engine as ice
 
 DEFAULT_REPO = "MatAsr2297/prontuario-db-updates"
 ROOM_IDENTITY_HASH = bdb.ROOM_IDENTITY_HASH
@@ -307,6 +308,10 @@ def build_incremental_next_db(
     # Scarica PDF ufficiali AIFA SOLO per i gruppi nuovi/scoperti!
     if uncovered_rows:
         _fetch_rcp_for_subset(next_db, uncovered_rows, aifa_csv, rcp_cache_dir, workers=workers)
+
+    # Arricchisci il 100% delle interazioni con motore PK/PD + evidenze AIFA 4.5 locali
+    tot_inter, pearl_inter = ice.rebuild_interactions_in_db(str(next_db))
+    print(f"[Interazioni Cliniche] Arricchite {tot_inter:,} interazioni (evidenze dirette AIFA 4.5: {pearl_inter:,})")
 
     # Finalizza indici FTS4 + VACUUM + ANALYZE
     conn = sqlite3.connect(str(next_db))
